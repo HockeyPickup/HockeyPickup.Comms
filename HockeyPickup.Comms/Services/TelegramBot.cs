@@ -10,28 +10,38 @@ using Telegram.Bot;
 using Telegram.Bot.Exceptions;
 using Telegram.Bot.Types;
 using Telegram.Bot.Types.Enums;
-using System.Diagnostics.CodeAnalysis;
-using Newtonsoft.Json;
 using Telegram.Bot.Polling;
-using Newtonsoft.Json.Linq;
 using System.Text.Json;
 
 // TODO Localize this service, since it returns English messages to Telegram
 // See local.settings.json for local settings and Azure Portal for production settings
 namespace HockeyPickup.Comms.Services;
 
-[ExcludeFromCodeCoverage] // TODO Write tests. This requires mocking the Telegram API
 public class TelegramBot
 {
-    private static HttpClientHandler? httpClientHandler;
-    private static TelegramBotClient? botClient = null; // To connect to bot: https://t.me/HockeyPickupAPI_bot
-    private static string TelegramRuntimeChannel = string.Empty;
-    private static string BaseApiUrl = string.Empty;
     private static readonly string HelpText = "🏒 HockeyPickup API Bot enables you execute some commands on the API. Simply use / in this chat to see a list of commands. To view broadcast messages, be sure and join the HockeyPickup API Runtime Channel: https://t.me/{0}";
 
-    public TelegramBot()
+    // Seams: production passes null (the Telegram library's own HttpClient), the insecure handler factory, and a
+    // wait handle that is never signalled, which keeps the bot receiving for the life of the process.
+    private readonly HttpClient? _telegramHttpClient;
+    private readonly Func<HttpMessageHandler> _apiHandlerFactory;
+    private readonly WaitHandle _keepAlive;
+
+    private HttpMessageHandler? httpClientHandler;
+    private TelegramBotClient? botClient = null; // To connect to bot: https://t.me/HockeyPickupAPI_bot
+    private string TelegramRuntimeChannel = string.Empty;
+    private string BaseApiUrl = string.Empty;
+
+    public TelegramBot() : this(null, InsecureHttpClientHandler.Create, new ManualResetEvent(false))
     {
         Init();
+    }
+
+    internal TelegramBot(HttpClient? telegramHttpClient, Func<HttpMessageHandler> apiHandlerFactory, WaitHandle keepAlive)
+    {
+        _telegramHttpClient = telegramHttpClient;
+        _apiHandlerFactory = apiHandlerFactory;
+        _keepAlive = keepAlive;
     }
 
     private static void LogInformation(string s)
@@ -79,15 +89,11 @@ public class TelegramBot
         }
 
         // Setup HttpClient requests to ignore Certificate errors
-        httpClientHandler = new HttpClientHandler
-        {
-            ClientCertificateOptions = ClientCertificateOption.Manual,
-            ServerCertificateCustomValidationCallback = (httpRequestMessage, cert, cetChain, policyErrors) => true
-        };
+        httpClientHandler = _apiHandlerFactory();
 
         try
         {
-            botClient = new TelegramBotClient(botKey);
+            botClient = new TelegramBotClient(botKey, _telegramHttpClient);
         }
         catch (Exception e)
         {
@@ -123,7 +129,7 @@ public class TelegramBot
             //await SendChannelMessageAsync($"HockeyPickup API Bot Started: @{me.Username}", true);
 
             // This keeps it running
-            new ManualResetEvent(false).WaitOne();
+            _keepAlive.WaitOne();
 
             // Send cancellation request to stop bot
             cts.Cancel();
@@ -165,8 +171,7 @@ public class TelegramBot
 
             case "/health":
                 {
-                    var ret = await GetHealthAsync();
-                    messageResponse = $"{ret}";
+                    messageResponse = await GetHealthAsync();
                     break;
                 }
 
@@ -199,7 +204,7 @@ public class TelegramBot
         return Task.CompletedTask;
     }
 
-    private static async Task<Message> SendMessageAsync(ChatId chatId, string text, CancellationToken cancellationToken, bool disableNotification = false)
+    private async Task<Message> SendMessageAsync(ChatId chatId, string text, CancellationToken cancellationToken, bool disableNotification = false)
     {
         try
         {
@@ -225,30 +230,7 @@ public class TelegramBot
         }
     }
 
-    private static string BuildQueryString(object obj)
-    {
-        var json = JsonConvert.SerializeObject(obj);
-        var jsonObject = JObject.Parse(json);
-        return string.Join("&", jsonObject.Properties()
-            .Select(p => $"{Uri.EscapeDataString(p.Name)}={Uri.EscapeDataString(p.Value.ToString())}"));
-    }
-
-    private static async Task<HttpResponseMessage> SendGetRequestAsync<T>(string endpoint, T requestObject)
-    {
-        var client = new HttpClient(httpClientHandler);
-
-        var queryString = BuildQueryString(requestObject);
-        var fullUrl = $"{BaseApiUrl}/{endpoint}?{queryString}";
-        var httpRequestMessage = new HttpRequestMessage
-        {
-            RequestUri = new Uri(fullUrl),
-            Method = HttpMethod.Get
-        };
-
-        return await client.SendAsync(httpRequestMessage);
-    }
-
-    private static async Task<string> GetHealthAsync()
+    private async Task<string> GetHealthAsync()
     {
         try
         {

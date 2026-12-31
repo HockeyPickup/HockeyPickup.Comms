@@ -19,9 +19,16 @@ public class CheckCalendarFunction
     private readonly ILogger _logger;
     private readonly InMemoryLoggerProvider _loggerProvider;
     private readonly ICommsHandler _commsHandler;
+    private readonly Func<HttpMessageHandler> _handlerFactory;
 
     public CheckCalendarFunction(ILoggerFactory loggerFactory, ICommsHandler commsHandler)
+        : this(loggerFactory, commsHandler, () => new HttpClientHandler())
     {
+    }
+
+    internal CheckCalendarFunction(ILoggerFactory loggerFactory, ICommsHandler commsHandler, Func<HttpMessageHandler> handlerFactory)
+    {
+        _handlerFactory = handlerFactory;
         _loggerProvider = new InMemoryLoggerProvider();
         var factory = LoggerFactory.Create(builder =>
         {
@@ -66,7 +73,7 @@ public class CheckCalendarFunction
 
     private async Task<string> GetICSFromHttp()
     {
-        using HttpClient client = new();
+        using HttpClient client = new(_handlerFactory());
         client.Timeout = TimeSpan.FromMinutes(4);
         var icsContent = await client.GetStringAsync(CalendarUrl);
 
@@ -186,7 +193,8 @@ public class CheckCalendarFunction
         var previousEvents = previousCalendar.Events.Where(e => e.Start.AsUtc > now && e.Summary.Contains("John Bryan")).ToList();
         _logger.LogInformation($"{previousEvents.Count} previous events found");
 
-        var currentEvents = currentCalendar.Events.Where(e => e.Start.AsUtc > now && e.Summary.Contains("John Bryan")).ToList();
+        // currentState is serialized from events ExecuteAsync already filtered to John Bryan, so only the time window is re-checked
+        var currentEvents = currentCalendar.Events.Where(e => e.Start.AsUtc > now).ToList();
         _logger.LogInformation($"{currentEvents.Count} current events found");
 
         var changes = new StringBuilder();
@@ -237,9 +245,9 @@ public class CheckCalendarFunction
 
     private static bool EventsAreEqual(CalendarEvent e1, CalendarEvent e2)
     {
+        // Summary equality is already guaranteed by EventsMatch, the only path that reaches this comparison
         return e1.Start.AsUtc == e2.Start.AsUtc &&
                 e1.End.AsUtc == e2.End.AsUtc &&
-                e1.Summary == e2.Summary &&
                 e1.Location == e2.Location &&
                 e1.Description == e2.Description;
     }

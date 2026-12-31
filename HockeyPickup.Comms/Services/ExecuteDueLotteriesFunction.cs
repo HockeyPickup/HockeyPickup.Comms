@@ -16,9 +16,16 @@ public class ExecuteDueLotteriesFunction
     private readonly ILogger _logger;
     private readonly InMemoryLoggerProvider _loggerProvider;
     private readonly ICommsHandler _commsHandler;
+    private readonly Func<HttpMessageHandler> _handlerFactory;
 
     public ExecuteDueLotteriesFunction(ILoggerFactory loggerFactory, ICommsHandler commsHandler)
+        : this(loggerFactory, commsHandler, InsecureHttpClientHandler.Create)
     {
+    }
+
+    internal ExecuteDueLotteriesFunction(ILoggerFactory loggerFactory, ICommsHandler commsHandler, Func<HttpMessageHandler> handlerFactory)
+    {
+        _handlerFactory = handlerFactory;
         _loggerProvider = new InMemoryLoggerProvider();
         var factory = LoggerFactory.Create(builder =>
         {
@@ -61,11 +68,7 @@ public class ExecuteDueLotteriesFunction
         try
         {
             // Ignore cert errors for localhost during development, consistent with TelegramBot's HttpClient setup.
-            using var handler = new HttpClientHandler
-            {
-                ClientCertificateOptions = ClientCertificateOption.Manual,
-                ServerCertificateCustomValidationCallback = (_, _, _, _) => true
-            };
+            using var handler = _handlerFactory();
             using var client = new HttpClient(handler);
             client.Timeout = TimeSpan.FromMinutes(4);
 

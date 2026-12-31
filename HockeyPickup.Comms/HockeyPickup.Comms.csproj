@@ -110,4 +110,7 @@
   <ItemGroup>
     <Using Include="System.Threading.ExecutionContext" Alias="ExecutionContext" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="HockeyPickup.Comms.Tests" />
+  </ItemGroup>
 </Project>

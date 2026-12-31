@@ -48,9 +48,18 @@ public class EmailService : IEmailService
     private readonly Dictionary<EmailTemplate, (string File, HashSet<string> RequiredTokens)> _templateConfig;
     private readonly string alertEmail;
     private readonly bool _isDev;
+    private readonly Func<string?, ISendGridClient> _sendGridClientFactory;
+    private readonly Func<string, Stream?> _templateLoader;
 
     public EmailService(ILogger<EmailService> logger)
+        : this(logger, apiKey => new SendGridClient(apiKey), name => typeof(EmailService).Assembly.GetManifestResourceStream(name))
     {
+    }
+
+    internal EmailService(ILogger<EmailService> logger, Func<string?, ISendGridClient> sendGridClientFactory, Func<string, Stream?> templateLoader)
+    {
+        _sendGridClientFactory = sendGridClientFactory;
+        _templateLoader = templateLoader;
         _isDev = Environment.GetEnvironmentVariable("ServiceBusCommsQueueName")!.Contains("-dev");
         _logger = logger;
         _templateConfig = new Dictionary<EmailTemplate, (string, HashSet<string>)>
@@ -184,8 +193,7 @@ public class EmailService : IEmailService
                 throw new ArgumentException($"Missing required tokens: {string.Join(", ", missingTokens)}");
             }
 
-            var assembly = Assembly.GetExecutingAssembly();
-            using var stream = assembly.GetManifestResourceStream($"HockeyPickup.Comms.email_templates.{config.File}");
+            using var stream = _templateLoader($"HockeyPickup.Comms.email_templates.{config.File}");
             if (stream == null)
             {
                 throw new ArgumentException($"Missing template: HockeyPickup.Comms.email_templates.{config.File}");
@@ -211,7 +219,7 @@ public class EmailService : IEmailService
 
             message.AddContent(MimeType.Html, body);
 
-            var client = new SendGridClient(Environment.GetEnvironmentVariable("SendGridApiKey"));
+            var client = _sendGridClientFactory(Environment.GetEnvironmentVariable("SendGridApiKey"));
 
             var response = await client.SendEmailAsync(message);
 

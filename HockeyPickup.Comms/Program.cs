@@ -17,3 +17,7 @@ var host = new HostBuilder()
     .Build();
 
 host.Run();
+
+// Host bootstrap: excluded from coverage, matching the Api's Program convention
+[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+public partial class Program;

@@ -3,17 +3,18 @@
 [![Logo](static/JB_Puck_Logo.png)](https://hockeypickup.com)
 
 [![HockeyPickup.Comms](https://github.com/HockeyPickup/HockeyPickup.Comms/actions/workflows/hockeypickup-comms-github.yml/badge.svg)](https://github.com/HockeyPickup/HockeyPickup.Comms/actions/workflows/hockeypickup-comms-github.yml)
+[![Coverage Status](https://coveralls.io/repos/github/HockeyPickup/HockeyPickup.Comms/badge.svg)](https://coveralls.io/github/HockeyPickup/HockeyPickup.Comms)
 [![CodeQL](https://github.com/HockeyPickup/HockeyPickup.Comms/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/HockeyPickup/HockeyPickup.Comms/actions/workflows/github-code-scanning/codeql)
 
 ## 🌈 Overview
 
 HockeyPickup.Comms is an implementation of interacting with the HockeyPickup Platform via Communication (Email, Notifications, etc.). It's deployed as an Azure Functions project and uses [Azure Service Bus](https://azure.microsoft.com/en-us/products/service-bus).
 
-The main technology stack platform is [.NET Core](https://dotnet.microsoft.com/) 9.0.
+The main technology stack platform is [.NET Core](https://dotnet.microsoft.com/) 11.0.
 
 ## 🛠 Prerequisites
 
-* Install Visual Studio 2022 (preview) or later, or Visual Studio Code. Ensure that `$ dotnet --version` is at least 9.0.
+* Install Visual Studio 2026 or later, or Visual Studio Code. Ensure that `$ dotnet --version` is at least 11.0.
 
 ## ⌨️ Install, Build, and Run the Comms
 
@@ -50,6 +51,17 @@ $ dotnet restore
 $ dotnet tool restore
 ```
 Open HockeyPickup.Comms.sln solution in Visual Studio, and build the solution.
+
+## 🧪 Unit Testing
+
+Unit testing and code coverage are setup and **must** be maintained at **100% line and 100% branch coverage**. The tests live in `HockeyPickup.Comms.Tests` (xUnit, Moq, FluentAssertions) and never call SendGrid, Telegram, the Api or the calendar feed. To run the tests with the coverage gate, run from the repo root:
+
+```bash
+$ dotnet build
+$ dotnet test HockeyPickup.Comms.Tests --no-build -p:CollectCoverage=true
+```
+
+The run fails if coverage drops below 100%. The lcov report is written to `HockeyPickup.Comms.Tests/TestResults/coverage.info`. The same gate runs in CI on every push and pull request, and the results are published to [Coveralls](https://coveralls.io/github/HockeyPickup/HockeyPickup.Comms).
 
 ## 🎛️ Refreshing the models from HockeyPickup.Api
 
